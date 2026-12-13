@@ -1,32 +1,122 @@
 <!doctype html>
 <html lang="zh-CN"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>AI 待审 · SubsTracker</title>
+<title>审核清单 - 订阅管理系统</title>
 <style>
-*{box-sizing:border-box}body{background:#f5f7fb;color:#192640;font:15px/1.6 system-ui;margin:0}
-main{max-width:860px;margin:auto;padding:32px 18px}header,nav,footer{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
-header{justify-content:space-between}a{color:#4338ca;text-decoration:none}h1{font-size:26px;margin:20px 0 0}
-p,small{color:#53617a}button,textarea{font:inherit;border:1px solid #cbd4e2;border-radius:8px;padding:8px 14px;background:white;color:inherit}
-button{cursor:pointer}button:hover{border-color:#4f46e5}button:disabled{opacity:.55;cursor:wait}
-.primary,[aria-pressed=true]{background:#4338ca;color:white;border-color:#4338ca}
-article,details{border:1px solid #dce3ef;background:white;padding:20px;border-radius:14px;margin:16px 0;overflow-wrap:anywhere}
-textarea{width:100%;margin:12px 0}summary{cursor:pointer}h2{font-size:18px;margin:0}
+*{box-sizing:border-box}
+body{background:#f3f4f6;color:#1f2937;font:15px/1.6 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;margin:0}
+.topbar{background:#fff;box-shadow:0 4px 6px -1px rgba(0,0,0,.08),0 2px 4px -2px rgba(0,0,0,.06);position:relative;z-index:50}
+.topbar-in{max-width:1280px;margin:0 auto;padding:0 24px;height:64px;display:flex;align-items:center;justify-content:space-between;gap:16px}
+.brand{display:flex;align-items:center;gap:8px;font-weight:700;font-size:20px;color:#1f2937;text-decoration:none;flex-shrink:0}
+.brand svg{width:24px;height:24px;color:#4f46e5}
+.nav-links{display:flex;align-items:center;gap:16px;margin-left:auto}
+.nav-link{display:inline-flex;align-items:center;gap:6px;padding:8px 12px;border-radius:6px;border-bottom:2px solid transparent;font-size:14px;font-weight:500;color:#374151;text-decoration:none;transition:color .15s,border-color .15s;white-space:nowrap}
+.nav-link:hover{color:#111827;border-bottom-color:#d1d5db}
+.nav-link.active{color:#4f46e5;border-bottom-color:#4f46e5}
+.nav-link.logout:hover{color:#dc2626;border-bottom-color:#fca5a5}
+.nav-link svg,.mobile-link svg{width:15px;height:15px;flex-shrink:0}
+.badge{display:inline-flex;align-items:center;justify-content:center;min-width:18px;height:18px;padding:0 5px;margin-left:2px;border-radius:9999px;background:#ef4444;color:#fff;font-size:11px;font-weight:600;line-height:1}
+.badge[hidden]{display:none}
+.menu-btn{display:none;border:none;background:transparent;color:#4b5563;padding:8px;border-radius:6px;cursor:pointer}
+.menu-btn:hover{background:#f3f4f6;color:#4f46e5}
+.menu-btn svg{width:22px;height:22px;display:block}
+.mobile-menu{display:none;background:#fff;border-top:1px solid #e5e7eb;border-bottom:1px solid #e5e7eb;padding:8px 16px 16px}
+.mobile-menu.open{display:block}
+.mobile-link{display:flex;align-items:center;gap:10px;padding:12px;border-radius:6px;font-size:16px;font-weight:500;color:#374151;text-decoration:none}
+.mobile-link:hover{background:#eef2ff;color:#4f46e5}
+.mobile-link.active{background:#eef2ff;color:#4f46e5}
+.mobile-link.logout:hover{background:#fef2f2;color:#dc2626}
+@media (max-width:767px){
+  .topbar-in{padding:0 16px}
+  .nav-links{display:none}
+  .menu-btn{display:inline-flex;align-items:center}
+}
+main{max-width:960px;margin:0 auto;padding:28px 18px 48px}
+.page-head,nav.tabs,footer{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.page-head{justify-content:space-between;margin-bottom:6px}
+h1{font-size:24px;margin:0;color:#111827}
+p,small{color:#53617a}
+button,textarea{font:inherit;border:1px solid #cbd4e2;border-radius:8px;padding:8px 14px;background:#fff;color:inherit}
+button{cursor:pointer}
+button:hover{border-color:#4f46e5}
+button:disabled{opacity:.55;cursor:wait}
+.primary,[aria-pressed=true]{background:#4338ca;color:#fff;border-color:#4338ca}
+article,details{border:1px solid #dce3ef;background:#fff;padding:20px;border-radius:14px;margin:16px 0;overflow-wrap:anywhere}
+textarea{width:100%;margin:12px 0}
+summary{cursor:pointer}
+h2{font-size:18px;margin:0}
 pre{white-space:pre-wrap;font:inherit;background:#f5f7fb;padding:12px;border-radius:8px}
-#status{color:#984311}nav{margin-top:26px}footer{justify-content:flex-end}
-</style></head><body><main>
-<header><a href="/admin">← 订阅列表</a><button id="export">导出台账摘要</button></header>
-<h1>AI 变更审核</h1>
+#status{color:#984311;min-height:24px}
+nav.tabs{margin-top:20px}
+footer{justify-content:flex-end}
+html.dark body{background:#111827;color:#e5e7eb}
+html.dark .topbar,html.dark .mobile-menu{background:#1f2937;border-color:#374151}
+html.dark .brand,html.dark h1,html.dark h2{color:#f9fafb}
+html.dark .nav-link,html.dark .mobile-link{color:#d1d5db}
+html.dark .nav-link:hover{color:#f9fafb}
+html.dark .nav-link.active,html.dark .mobile-link.active{color:#818cf8;border-bottom-color:#818cf8}
+html.dark .mobile-link.active,html.dark .mobile-link:hover{background:rgba(67,56,202,.28)}
+html.dark article,html.dark details{background:#1f2937;border-color:#374151}
+html.dark pre{background:#111827;color:#e5e7eb}
+html.dark button:not(.primary):not([aria-pressed=true]),html.dark textarea{background:#374151;border-color:#4b5563;color:#f9fafb}
+html.dark p,html.dark small{color:#9ca3af}
+html.dark #status{color:#fbbf24}
+</style>
+<script>
+(function(){try{const m=localStorage.getItem('themeMode')||'system';const d=window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches;if(m==='dark'||(m==='system'&&d))document.documentElement.classList.add('dark');}catch{}})();
+</script>
+</head><body>
+<header class="topbar">
+  <div class="topbar-in">
+    <a class="brand" href="/admin">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/><path d="m9 16 2 2 4-4"/></svg>
+      <span>订阅管理系统</span>
+    </a>
+    <nav class="nav-links" aria-label="主导航">
+      <a class="nav-link" href="/admin/dashboard"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18"/><path d="m19 9-5 5-4-4-3 3"/></svg>仪表盘</a>
+      <a class="nav-link" href="/admin"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>订阅列表</a>
+      <a class="nav-link active" href="/admin/agent" aria-current="page"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="m9 14 2 2 4-4"/></svg>审核清单<span class="badge" data-review-badge hidden></span></a>
+      <a class="nav-link" href="/admin/notify-logs"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 3"/></svg>通知历史</a>
+      <a class="nav-link" href="/admin/config"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>系统配置</a>
+      <a class="nav-link logout" href="/api/logout"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>退出登录</a>
+    </nav>
+    <button id="menu-btn" class="menu-btn" type="button" aria-expanded="false" aria-label="切换导航菜单">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/></svg>
+    </button>
+  </div>
+  <div id="mobile-menu" class="mobile-menu">
+    <a class="mobile-link" href="/admin/dashboard"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18"/><path d="m19 9-5 5-4-4-3 3"/></svg>仪表盘</a>
+    <a class="mobile-link" href="/admin"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>订阅列表</a>
+    <a class="mobile-link active" href="/admin/agent" aria-current="page"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="m9 14 2 2 4-4"/></svg>审核清单<span class="badge" data-review-badge hidden></span></a>
+    <a class="mobile-link" href="/admin/notify-logs"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 3"/></svg>通知历史</a>
+    <a class="mobile-link" href="/admin/config"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>系统配置</a>
+    <a class="mobile-link logout" href="/api/logout"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>退出登录</a>
+  </div>
+</header>
+<main>
+<div class="page-head"><h1>AI 变更审核</h1><button id="export">导出台账摘要</button></div>
 <p>建议保留 7 天。确认只更新订阅台账，不会向服务商付款或退订。</p>
 <details><summary>导入单条建议</summary>
 <textarea rows="5" aria-label="建议 JSON" placeholder="粘贴 propose_change 返回的 JSON"></textarea>
 <button id="add">加入待审</button></details>
-<nav><button id="queue">待审核</button><button id="trash">回收站</button><button id="logs">操作记录 · 90 天</button><button id="refresh">刷新</button></nav>
+<nav class="tabs"><button id="queue">待审核</button><button id="trash">回收站</button><button id="logs">操作记录 · 90 天</button><button id="refresh">刷新</button></nav>
 <p role="status" id="status"></p><section></section><button id="more" hidden>加载更多</button>
 <script>
 const $ = s => document.querySelector(s);
 const labels = {edit:'修改台账',trash:'移入回收站',restore:'恢复订阅',notes:'替换备注',deactivate:'停用台账提醒',renew:'登记一期续费',create:'新增订阅'};
 const fields = {isActive:'启用',category:'分类',amount:'金额',currency:'币种',periodUnit:'周期',startDate:'开始',expiryDate:'到期',autoRenew:'自动续费',paymentDate:'付款日期',notes:'新备注',id:'订阅编号'};
-let path = 'proposals', cursor, busy = false;
+let path = 'proposals', cursor, busy = false, pendingCount = 0, pendingHasMore = false;
+function renderBadge() {
+  const text = pendingHasMore ? pendingCount + '+' : String(pendingCount);
+  document.querySelectorAll('[data-review-badge]').forEach(el => {
+    if (pendingCount > 0) { el.textContent = text; el.hidden = false; }
+    else { el.textContent = ''; el.hidden = true; }
+  });
+}
+$('#menu-btn').onclick = () => {
+  const open = $('#mobile-menu').classList.toggle('open');
+  $('#menu-btn').setAttribute('aria-expanded', String(open));
+};
 async function api(target, data, nonce) {
   const res = await fetch('/api/agent/review/'+target, data ? {method:'POST',
     headers:{'Content-Type':'application/json','X-Subs-Review':'1',...(nonce?{'X-Review-Nonce':nonce}:{})},body:JSON.stringify(data)} : {});
@@ -38,7 +128,7 @@ async function api(target, data, nonce) {
 async function run(fn) {
   if (busy) return;
   busy = true;
-  const disable = state => document.querySelectorAll('button').forEach(b=>b.disabled=state);
+  const disable = state => document.querySelectorAll('main button').forEach(b=>b.disabled=state);
   disable(true);
   $('#status').textContent = '';
   try { await fn(); } catch(e) { $('#status').textContent = e.message+'。请先刷新核查，再继续操作。'; }
@@ -87,6 +177,11 @@ function card(item) {
         result=await api(base+action,{},result.nonce);
       }
       box.remove();
+      if(path==='proposals'){
+        pendingCount=Math.max(0,pendingCount-1);
+        renderBadge();
+        if(!$('section').childElementCount) add($('section'),'article','暂无待审建议');
+      }
       $('#status').textContent=result.status+' · '+item.name;
     });
   }
@@ -99,6 +194,11 @@ async function load(target,more=false) {
   $('#logs').setAttribute('aria-pressed',path==='audit');
   if(!more) $('section').replaceChildren();
   data.items.forEach(card);
+  if(path==='proposals'){
+    pendingCount=more?pendingCount+data.items.length:data.items.length;
+    pendingHasMore=!!cursor;
+    renderBadge();
+  }
   if(!$('section').childElementCount) add($('section'),'article',path==='audit'?'暂无操作记录':path==='trash'?'回收站为空':'暂无待审建议');
   $('#more').hidden=!cursor;
 }

@@ -118,6 +118,23 @@
   .btn-clone:hover { transform: translateY(-1px); box-shadow: 0 8px 18px rgba(20, 184, 166, 0.35); }
   .btn-history { background: linear-gradient(135deg, #a855f7 0%, #7c3aed 100%); transition: all 0.2s; box-shadow: 0 6px 14px rgba(168, 85, 247, 0.25); color: #fff; }
   .btn-history:hover { transform: translateY(-1px); box-shadow: 0 8px 18px rgba(168, 85, 247, 0.35); }
+  .review-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 18px;
+    height: 18px;
+    padding: 0 5px;
+    margin-left: 6px;
+    border-radius: 9999px;
+    background-color: #ef4444;
+    color: #ffffff;
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 1;
+    vertical-align: middle;
+  }
+  .review-badge[hidden] { display: none; }
 
   @media (max-width: 767px) {   /* === 移动端表格样式(高对比度版) === */
     html.dark .responsive-table td:before {  /* 强制提亮移动端表格的 Label */
@@ -179,6 +196,25 @@
 
     window.addEventListener('load', async () => {
       if (window.location.pathname.startsWith('/admin')) {
+        const badges = document.querySelectorAll('[data-review-badge]');
+        if (badges.length) {
+          fetch('/api/agent/review/proposals', { credentials: 'same-origin' })
+            .then(r => (r.ok && r.headers.get('Content-Type')?.includes('application/json') ? r.json() : null))
+            .then(data => {
+              const count = Array.isArray(data?.items) ? data.items.length : 0;
+              const text = data?.cursor ? count + '+' : String(count);
+              badges.forEach(el => {
+                if (count > 0) {
+                  el.textContent = text;
+                  el.hidden = false;
+                } else {
+                  el.textContent = '';
+                  el.hidden = true;
+                }
+              });
+            })
+            .catch(() => {});
+        }
         try {
           const res = await fetch('/api/config', { credentials: 'same-origin' });
           if (!res.ok) return;
