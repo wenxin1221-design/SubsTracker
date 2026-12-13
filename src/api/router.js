@@ -6,11 +6,19 @@ import { handleSubscriptions } from './handlers/subscriptions.js';
 import { getConfig } from '../data/config.js';
 import { handleTestNotification } from './handlers/test-notification.js';
 import { handleExtraRoutes } from "./handlers/extras.js";
+import { agentRequest } from './handlers/agent.js';
+import { handleAgentBearer } from './agent-auth.js';
 
 async function handleApiRequest(request, env) {
   const url = new URL(request.url);
   const path = url.pathname.slice(4);
   const method = request.method;
+
+  // Never fall back to the administrator session for a machine request.
+  const authorization = request.headers.get('Authorization');
+  if (authorization !== null && (path.startsWith('/agent/v1/') || /^Bearer\s+st_agent_/i.test(authorization))) {
+    return handleAgentBearer(request, env, path);
+  }
 
   const config = await getConfig(env);
 
@@ -34,6 +42,10 @@ async function handleApiRequest(request, env) {
       JSON.stringify({ success: false, message: '未授权访问' }),
       { status: 401, headers: { 'Content-Type': 'application/json' } }
     );
+  }
+
+  if (path.startsWith('/agent/v1/')) {
+    return agentRequest(request, env, path.slice('/agent/v1'.length), true);
   }
 
   if (path === '/config') {

@@ -1,6 +1,7 @@
 import { getConfig } from '../data/config.js';
 import { verifyJWT } from '../core/auth.js';
 import { getCookieValue } from './utils.js';
+import reviewPage from '../views/agentReview.html';
 import { loginPage, adminPage, configPage, dashboardPage, notifyLogsPage } from '../views/pages.js';
 
 async function handleAdminRequest(request, env) {
@@ -24,6 +25,13 @@ async function handleAdminRequest(request, env) {
         status: 302,
         headers: { 'Location': '/' }
       });
+    }
+
+    if (pathname === '/admin/agent') {
+      return new Response(reviewPage, { headers: {
+        'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store',
+        'Content-Security-Policy': "default-src 'none'; connect-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'"
+      } });
     }
 
     if (pathname === '/admin/config') {

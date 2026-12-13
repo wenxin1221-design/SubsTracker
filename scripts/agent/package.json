@@ -1,0 +1,19 @@
+{
+  "name": "substracker-agent",
+  "version": "1.0.0",
+  "description": "SubsTracker 本地台账核对与变更建议 MCP",
+  "main": "server.mjs",
+  "scripts": {
+    "test": "node --test --test-concurrency=1 test.mjs online.test.mjs",
+    "start": "node server.mjs"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "MIT",
+  "type": "module",
+  "private": true,
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "zod": "4.6.7"
+  }
+}

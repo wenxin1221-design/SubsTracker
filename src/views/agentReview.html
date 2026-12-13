@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AI 待审 · SubsTracker</title>
+<style>
+*{box-sizing:border-box}body{background:#f5f7fb;color:#192640;font:15px/1.6 system-ui;margin:0}
+main{max-width:860px;margin:auto;padding:32px 18px}header,nav,footer{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header{justify-content:space-between}a{color:#4338ca;text-decoration:none}h1{font-size:26px;margin:20px 0 0}
+p,small{color:#53617a}button,textarea{font:inherit;border:1px solid #cbd4e2;border-radius:8px;padding:8px 14px;background:white;color:inherit}
+button{cursor:pointer}button:hover{border-color:#4f46e5}button:disabled{opacity:.55;cursor:wait}
+.primary,[aria-pressed=true]{background:#4338ca;color:white;border-color:#4338ca}
+article,details{border:1px solid #dce3ef;background:white;padding:20px;border-radius:14px;margin:16px 0;overflow-wrap:anywhere}
+textarea{width:100%;margin:12px 0}summary{cursor:pointer}h2{font-size:18px;margin:0}
+pre{white-space:pre-wrap;font:inherit;background:#f5f7fb;padding:12px;border-radius:8px}
+#status{color:#984311}nav{margin-top:26px}footer{justify-content:flex-end}
+</style></head><body><main>
+<header><a href="/admin">← 订阅列表</a><button id="export">导出台账摘要</button></header>
+<h1>AI 变更审核</h1>
+<p>建议保留 7 天。确认只更新订阅台账，不会向服务商付款或退订。</p>
+<details><summary>导入单条建议</summary>
+<textarea rows="5" aria-label="建议 JSON" placeholder="粘贴 propose_change 返回的 JSON"></textarea>
+<button id="add">加入待审</button></details>
+<nav><button id="queue">待审核</button><button id="logs">操作记录 · 90 天</button><button id="refresh">刷新</button></nav>
+<p role="status" id="status"></p><section></section><button id="more" hidden>加载更多</button>
+<script>
+const $ = s => document.querySelector(s);
+const labels = {notes:'替换备注',deactivate:'停用台账提醒',renew:'登记一期续费',create:'新增订阅'};
+const fields = {amount:'金额',currency:'币种',periodUnit:'周期',startDate:'开始',expiryDate:'到期',autoRenew:'自动续费',paymentDate:'付款日期',notes:'新备注',id:'订阅编号'};
+let path = 'proposals', cursor, busy = false;
+async function api(target, data) {
+  const res = await fetch('/api/agent/v1/'+target, data ? {method:'POST',
+    headers:{'Content-Type':'application/json','X-Subs-Review':'1'},body:JSON.stringify(data)} : {});
+  if (!res.headers.get('Content-Type')?.includes('application/json')) throw Error('登录可能已过期，请重新登录后核对结果');
+  const value = await res.json();
+  if (!res.ok) throw Error(value.message || '请求失败');
+  return value;
+}
+async function run(fn) {
+  if (busy) return;
+  busy = true;
+  const disable = state => document.querySelectorAll('button').forEach(b=>b.disabled=state);
+  disable(true);
+  $('#status').textContent = '';
+  try { await fn(); } catch(e) { $('#status').textContent = e.message+'。请先刷新核查，再继续操作。'; }
+  finally { busy=false; disable(false); }
+}
+function add(parent, tag, text) {
+  const node=document.createElement(tag);
+  node.textContent=text;
+  parent.append(node);
+  return node;
+}
+function card(item) {
+  const p=item.proposal, box=add($('section'),'article','');
+  add(box,'h2',item.name+' · '+labels[p?.action || item.action]);
+  add(box,'small',new Date(item.created || item.at).toLocaleString()+' · '+item.id.slice(0,10));
+  if (!p) { add(box,'p',item.status+' · '+(item.subId || '新增')); return; }
+  add(box,'p','建议理由　'+p.reason);
+  const rows=[];
+  if (p.action!=='create') rows.push('原值　'+(item.before ?? '空'));
+  for(const [key,label] of Object.entries(fields)) if(key in p)
+    rows.push(label+'　'+(key==='periodUnit'?(p[key]==='month'?'每月':'每年'):
+      key==='autoRenew'?(p[key]?'是':'否'):p[key]));
+  add(box,'pre',rows.join('\n'));
+  const footer=add(box,'footer','');
+  for(const [action,title] of [['reject','驳回'],['approve','确认写入']]){
+    const button=add(footer,'button',title);
+    if(action==='approve') button.className='primary';
+    button.onclick=()=>run(async()=>{
+      if(!confirm(title+'「'+item.name+'」的'+labels[p.action]+'建议？')) return;
+      const result=await api('proposals/'+item.id+'/'+action,{});
+      box.remove();
+      $('#status').textContent=result.status+' · '+item.name;
+    });
+  }
+}
+async function load(target,more=false) {
+  const data=await api(target+(more?'?cursor='+encodeURIComponent(cursor):''));
+  path=target; cursor=data.cursor;
+  $('#queue').setAttribute('aria-pressed',path==='proposals');
+  $('#logs').setAttribute('aria-pressed',path==='audit');
+  if(!more) $('section').replaceChildren();
+  data.items.forEach(card);
+  if(!$('section').childElementCount) add($('section'),'article',path==='audit'?'暂无操作记录':'暂无待审建议');
+  $('#more').hidden=!cursor;
+}
+$('#add').onclick=()=>run(async()=>{
+  const input=JSON.parse($('textarea').value);
+  const result=await api('proposals',input.preview || input);
+  $('textarea').value='';
+  await load('proposals');
+  $('#status').textContent=result.duplicate?'该建议已在队列中':'已提交。如暂未显示，请稍后刷新。';
+});
+$('#export').onclick=()=>run(async()=>{
+  const {items}=await api('subscriptions');
+  const link=document.createElement('a');
+  link.href=URL.createObjectURL(new Blob([JSON.stringify({format:'substracker-summary',items})],{type:'application/json'}));
+  link.download='subs-summary.json';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),10000);
+});
+$('#queue').onclick=()=>run(()=>load('proposals'));
+$('#logs').onclick=()=>run(()=>load('audit'));
+$('#refresh').onclick=()=>run(()=>load(path));
+$('#more').onclick=()=>run(()=>load(path,true));
+run(()=>load(path));
+</script></main></body></html>

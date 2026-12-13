@@ -1,5 +1,13 @@
 # SubsTracker — 订阅管理与提醒系统
 
+## AI 助理集成版 · 3.1.0-beta.1
+
+本分支基于 [wangwangit/SubsTracker 3.0.0](https://github.com/wangwangit/SubsTracker/tree/a24a5523f5f479e7878f336f156e032ca183b4eb) 二次开发，沿用 [MIT 许可证](LICENSE)。版本号只代表此 Fork 的测试版。
+
+新增可选的 Agent 接口、MCP 工具、分类统计、多邮箱账单核对和后台逐条审批。机器访问默认关闭。助理可以提交变更建议，只有管理员可在网页确认写入。多邮箱核对接收已提取的账单，尚未包含邮箱授权或自动抓取。
+
+建议先阅读[本地试用和权限说明](scripts/agent/README.md)。请勿将台账、邮件、生产配置或凭据提交到公开仓库。
+
 基于 **Cloudflare Workers + KV** 的轻量级订阅到期提醒。在网页里管理订阅，到点通过 Telegram / Bark / 企业微信 / ntfy 等 **11 种渠道** 推送，并自带发送与调度日志方便排查。
 
 **适合**：个人自托管、域名/会员/账单到期提醒。  
@@ -42,7 +50,7 @@
 ### 方式一：命令行（推荐）
 
 ```bash
-git clone https://github.com/wangwangit/SubsTracker.git
+git clone --branch codex/agent-integration https://github.com/wenxin1221-design/SubsTracker.git
 cd SubsTracker
 npm install
 
