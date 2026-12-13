@@ -38,3 +38,5 @@ export default {
     await checkExpiringSubscriptions(env);
   }
 };
+
+export { ReviewGate } from './api/review-gate.js';
