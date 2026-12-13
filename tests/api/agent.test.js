@@ -182,3 +182,23 @@ it('新建时创建默认提醒，停用不删除',async()=>{
   expect((await call(stop+'/approve',{})).ok).toBe(true);
   expect((await repo.getById(env,result.subId)).isActive).toBe(false);
 });
+it('网页后台专用路由 /api/agent/review 仅限管理员会话，拒绝机器令牌',async()=>{
+  const reviewCall = (p, body, extra = {}) => app.request(origin+'/api/agent/review/'+p, {
+    method: body ? 'POST' : 'GET',
+    body: body ? JSON.stringify(body) : undefined,
+    headers: { Cookie: cookie, Origin: origin, 'X-Subs-Review': '1', 'Content-Type': 'application/json', ...extra }
+  }, env);
+  expect((await reviewCall('proposals', undefined, { Cookie: '' })).status).toBe(401);
+  expect((await machine('agent/review/proposals', credential(), null, { Cookie: cookie })).status).toBe(403);
+  expect((await machine('agent/review/subscriptions', credential('read'), null, { Cookie: cookie })).status).toBe(403);
+  const path = await submit(base);
+  const listRes = await reviewCall('proposals');
+  expect(listRes.status).toBe(200);
+  expect(listRes.headers.get('Cache-Control')).toBe('no-store');
+  expect((await listRes.json()).items).toHaveLength(1);
+  const preview = await reviewCall(path+'/preview', {});
+  expect(preview.status).toBe(200);
+  const { nonce } = await preview.json();
+  expect((await reviewCall(path+'/approve', {}, { 'X-Review-Nonce': nonce })).status).toBe(200);
+  expect((await repo.getById(env, '1')).notes).toBe(base.notes);
+});

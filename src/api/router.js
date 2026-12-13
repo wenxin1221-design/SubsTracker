@@ -44,8 +44,9 @@ async function handleApiRequest(request, env) {
     );
   }
 
-  if (path.startsWith('/agent/v1/')) {
-    return agentRequest(request, env, path.slice('/agent/v1'.length), true);
+  if (path.startsWith('/agent/v1/') || path.startsWith('/agent/review/')) {
+    const prefix = path.startsWith('/agent/v1/') ? '/agent/v1' : '/agent/review';
+    return agentRequest(request, env, path.slice(prefix.length), true);
   }
 
   if (path === '/config') {

@@ -28,7 +28,7 @@ const labels = {edit:'修改台账',trash:'移入回收站',restore:'恢复订�
 const fields = {isActive:'启用',category:'分类',amount:'金额',currency:'币种',periodUnit:'周期',startDate:'开始',expiryDate:'到期',autoRenew:'自动续费',paymentDate:'付款日期',notes:'新备注',id:'订阅编号'};
 let path = 'proposals', cursor, busy = false;
 async function api(target, data, nonce) {
-  const res = await fetch('/api/agent/v1/'+target, data ? {method:'POST',
+  const res = await fetch('/api/agent/review/'+target, data ? {method:'POST',
     headers:{'Content-Type':'application/json','X-Subs-Review':'1',...(nonce?{'X-Review-Nonce':nonce}:{})},body:JSON.stringify(data)} : {});
   if (!res.headers.get('Content-Type')?.includes('application/json')) throw Error('登录可能已过期，请重新登录后核对结果');
   const value = await res.json();
