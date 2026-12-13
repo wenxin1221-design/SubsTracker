@@ -79,6 +79,16 @@ it('第三方通知原有 Bearer 认证保持独立',async()=>{
   expect(notify.status).toBe(400);
   expect((await notify.json()).message).toContain('content');
 });
+it('待审页和审批接口同步拒绝管理员改名之前的会话',async()=>{
+  const review=()=>app.request(origin+'/admin/agent',{headers:{Cookie:cookie}},env);
+  const page=await review();
+  expect(page.status).toBe(200);
+  expect(await page.text()).toContain('AI 变更审核');
+  const config=await kv.get('config','json');
+  await kv.put('config',JSON.stringify({...config,ADMIN_USERNAME:'renamed'}));
+  expect((await review()).status).toBe(302);
+  expect((await call('proposals')).status).toBe(401);
+});
 it('登录、同源和审批边界',async()=>{
   expect((await call('subscriptions',undefined,{Cookie:''})).status).toBe(401);
   expect((await call('proposals',base,{Origin:'https://other.test'})).status).toBe(403);
