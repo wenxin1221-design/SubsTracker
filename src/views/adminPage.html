@@ -466,6 +466,7 @@
           </div>
           <div class="sm:w-36 lg:w-32">
             <select id="statusFilter" class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 bg-white text-sm">
+              <option value="enabled" selected>生效中</option>
               <option value="">全部状态</option>
               <option value="active">正常</option>
               <option value="soon">即将到期</option>
@@ -523,6 +524,12 @@
         <tbody id="subscriptionsBody" class="bg-white divide-y divide-gray-200">
         </tbody>
         </table>
+      </div>
+      <div id="hiddenDisabledBanner" class="hidden px-4 py-2.5 bg-gray-50 border-t border-gray-200 text-xs text-gray-500 flex items-center justify-center gap-2">
+        <span id="hiddenDisabledText"></span>
+        <button type="button" id="showDisabledBtn" class="text-indigo-600 hover:text-indigo-800 font-medium">查看已停用</button>
+        <span class="text-gray-300">|</span>
+        <button type="button" id="showAllStatusBtn" class="text-indigo-600 hover:text-indigo-800 font-medium">显示全部</button>
       </div>
     </div>
   </div>
@@ -1686,9 +1693,26 @@ const lunarBiz = {
         return { daysDiff, diffMs, diffHours, reminder, isExpired, isSoon };
       }
 
+      // 默认「生效中」仅隐藏已停用项；输入搜索关键词时放开覆盖全部订阅
+      const hideDisabledByDefault = selectedStatus === 'enabled' && !keyword;
+      const hiddenDisabledCount = hideDisabledByDefault
+        ? filtered.filter(subscription => subscription.isActive === false).length
+        : 0;
+      const hiddenBanner = document.getElementById('hiddenDisabledBanner');
+      const hiddenText = document.getElementById('hiddenDisabledText');
+      if (hiddenBanner && hiddenText) {
+        if (hiddenDisabledCount > 0) {
+          hiddenText.textContent = '已隐藏 ' + hiddenDisabledCount + ' 条已停用订阅';
+          hiddenBanner.classList.remove('hidden');
+        } else {
+          hiddenBanner.classList.add('hidden');
+        }
+      }
+
       // 状态筛选需要先算 daysDiff / soon，故在此处过滤
-      if (selectedStatus) {
+      if (selectedStatus && !(selectedStatus === 'enabled' && keyword)) {
         filtered = filtered.filter(subscription => {
+          if (selectedStatus === 'enabled') return subscription.isActive !== false;
           const { isExpired, isSoon } = computeSubTiming(subscription);
           if (selectedStatus === 'disabled') return subscription.isActive === false;
           if (subscription.isActive === false) return false;
@@ -1950,6 +1974,22 @@ const lunarBiz = {
     const statusSelect = document.getElementById('statusFilter');
     if (statusSelect) {
       statusSelect.addEventListener('change', () => renderSubscriptionTable());
+    }
+
+    const showDisabledBtn = document.getElementById('showDisabledBtn');
+    if (showDisabledBtn) {
+      showDisabledBtn.addEventListener('click', () => {
+        if (statusSelect) statusSelect.value = 'disabled';
+        renderSubscriptionTable();
+      });
+    }
+
+    const showAllStatusBtn = document.getElementById('showAllStatusBtn');
+    if (showAllStatusBtn) {
+      showAllStatusBtn.addEventListener('click', () => {
+        if (statusSelect) statusSelect.value = '';
+        renderSubscriptionTable();
+      });
     }
 
     const listShowLunar = document.getElementById('listShowLunar');
