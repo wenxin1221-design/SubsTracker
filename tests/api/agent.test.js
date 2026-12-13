@@ -18,7 +18,12 @@ function machine(path, secret, body, headers = {}) {
 }
 const kv = env.SUBSCRIPTIONS_KV;
 const origin = 'https://example.test';
-function call(path, body, extra = {}) {
+async function call(path, body, extra = {}) {
+  if (/\/(approve|reject)$/.test(path) && !Object.hasOwn(extra,'X-Review-Nonce')) {
+    const preview=await call(path.replace(/[^/]+$/,'preview'),{},extra);
+    if (!preview.ok) return preview;
+    extra={...extra,'X-Review-Nonce':(await preview.json()).nonce};
+  }
   const headers = {Cookie:cookie, Origin:origin, 'X-Subs-Review':'1','Content-Type':'application/json',...extra};
   return app.request(origin+'/api/agent/v1/'+path, {headers,method:body?'POST':'GET',body:JSON.stringify(body)}, env);
 }
@@ -33,7 +38,8 @@ beforeEach(async()=>{
   await kv.put('config', JSON.stringify({ADMIN_USERNAME:'test',ADMIN_PASSWORD:'demo',JWT_SECRET:'test',TIMEZONE:'Asia/Shanghai'}));
   const login = await app.request('/api/login',{method:'POST',body:JSON.stringify({username:'test',password:'demo'})},env);
   cookie=login.headers.get('set-cookie').split(';')[0];
-  await repo.save(env,{id:'1',name:'Example',notes:'private',amount:9,currency:'USD',isActive:true,periodUnit:'month',periodValue:1,
+  // Independent fixtures must not share a revision with a previously consumed approval.
+  await repo.save(env,{id:'1',createdAt:new Date().toISOString(),name:'Example',notes:'private',amount:9,currency:'USD',isActive:true,periodUnit:'month',periodValue:1,
     expiryDate:'2030-01-01T00:00:00Z',paymentHistory:[{date:'2020-01-01',amount:9,currency:'USD',note:'private'}]});
   const data = await (await call('subscriptions')).json();
   expect(JSON.stringify(data)).not.toContain('private');
@@ -139,6 +145,25 @@ it('拒绝额外字段、非法操作、异常值',async()=>{
   for(const change of [{amount:1},{action:'delete'},{notes:'<b>'},{notes:''},{revision:'abc'}]){
     expect((await call('proposals',{...base,...change})).status).toBe(400);
   }
+});
+it('移入回收站要求二次确认，过期后不自动删除或恢复',async()=>{
+  const p={action:'trash',id:'1',reason:'停用',revision:base.revision};
+  const path=await submit(p);
+  expect((await call(path+'/approve',{}, {'X-Review-Nonce':'wrong'})).status).toBe(409);
+  const check=await call(path+'/approve',{});
+  expect(check.status).toBe(202);
+  expect(await repo.getById(env,'1')).toBeTruthy();
+  const {nonce}=await check.json();
+  expect((await call(path+'/approve',{}, {'X-Review-Nonce':nonce})).status).toBe(200);
+  expect(await repo.listAll(env)).toHaveLength(0);
+  expect(await repo.deleteById(env,'1')).toBe(false);
+  const saved=await repo.getById(env,'1',true);
+  saved.agentTrash.until='2020-01-01T00:00:00Z';
+  await repo.save(env,saved);
+  const entry=(await (await call('trash')).json()).items[0];
+  expect(entry.restorable).toBe(false);
+  expect((await call('proposals',{...p,action:'restore',revision:entry.revision})).status).toBe(409);
+  expect(await repo.getById(env,'1',true)).toEqual(saved);
 });
 it('登记续费只增加一笔并拦截同日再记',async()=>{
   const p={id:'1',revision:base.revision,reason:'凭账单',action:'renew',paymentDate:'2025-11-01',amount:9,currency:'USD'};

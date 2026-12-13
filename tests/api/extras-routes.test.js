@@ -248,7 +248,7 @@ describe('GET /api/version', () => {
     const res = await app.request('/api/version', { headers: { Cookie: cookie } }, env);
     expect(res.status).toBe(200);
     const body = await res.json();
-    expect(body.version).toBe('3.1.0-beta.1');
+    expect(body.version).toBe('3.1.0-beta.2');
   });
 });
 

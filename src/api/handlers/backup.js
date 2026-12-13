@@ -87,7 +87,7 @@ export async function handleExportBackup(request, env) {
 
     const config = await getConfig(env);
     const categories = await getCategories(env);
-    const subscriptions = await subRepo.listAll(env);
+    const subscriptions = await subRepo.listAll(env, true);
 
     /** @type {Record<string, any[]>} */
     const reminderRules = {};

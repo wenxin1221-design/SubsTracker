@@ -8,6 +8,8 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { reconcile } from './reconcile.mjs';
 import { report } from './report.mjs';
+import { budget } from './budget.mjs';
+import { inspection } from './inspection.mjs';
 import { snapshot } from '../../src/api/agent-model.js';
 
 const row = { id:'1', name:'One 20 TB', currency:'USD', amount:9, isActive:true,
@@ -73,6 +75,44 @@ test('到期预算只计算窗口内启用项，支持名称和分类过滤',()=
   assert.equal(result.ledger,undefined);
 });
 
+test('月末续费、汇率缺失、上月环比同比、手动续期和待复核涨幅',()=>{
+  const s={...row,periodUnit:'month',periodValue:1,endOfMonth:true,expiryDate:'2026-12-31',
+    autoRenew:true,payments:['2025-11-12','2026-10-12','2026-11-12'].map((date,i)=>
+      ({date,type:'manual',currency:'USD',amount:[3,6,9][i]}))};
+  const items=[s,{...s,id:'2',amount:12,currency:'CNY',periodUnit:'year',autoRenew:false,payments:[]},
+    {...s,id:'3',useLunar:true,payments:[]}];
+  const now=new Date('2026-12-13');
+  const b=budget(items,{rates:{USD:7},unusedIds:['2']},now);
+  assert.equal(b.totals.monthly.cny,64);
+  assert.equal(b.totals.scheduled.cny,768);
+  assert.equal(b.totals.automatic.cny,756);
+  assert.equal(b.byMonth['2027-02'].USD,9);
+  assert.equal(b.monthOverMonth[0].percent,50);
+  assert.equal(b.yearOverYear[0].percent,200);
+  assert.equal(b.increases.length,1);
+  assert.equal(b.duplicates.length,1);
+  assert.equal(b.unused[0].possibleAnnualSaving,12);
+  assert.equal(b.excluded.length,1);
+  assert.equal(budget(items,{},now).totals.annual.cny,null);
+});
+
+test('跨批次核对保留来源冲突，绑定可分开同名项目',async t=>{
+  const directory=await mkdtemp(join(tmpdir(),'subs-check-'));
+  t.after(()=>rm(directory,{recursive:true}));
+  const items=[await snapshot(row),await snapshot({...row,id:'2'})];
+  const batch=['main','work'].map(mailboxId=>({...r,mailboxId}));
+  const bindings=batch.map((v,i)=>({mailboxId:v.mailboxId,name:v.name,id:String(i+1)}));
+  const options={bindings,directory,remember:true};
+  const initial=await inspection(items,batch,options);
+  assert.deepEqual(initial.receipts.map(x=>x.id),['1','2']);
+  assert.ok(initial.receipts.every(x=>x.history==='首次记录'));
+  const next=await inspection(items,[batch[0],{...batch[1],amount:11}],{...options,period:'monthly'});
+  assert.deepEqual(next.receipts.map(x=>x.history),['已核对过','同一来源内容有变化']);
+  assert.equal(next.budget.duplicates.length,1);
+  assert.match(reconcile(items,[{...r,mailboxId:'new'}],bindings)[0].status,/跨邮箱/);
+  await assert.rejects(inspection(items,batch,{remember:true}));
+});
+
 test('真实 stdio 握手、摘要过滤、建议预览及离线禁写',async t=>{
   const dir=await mkdtemp(join(tmpdir(),'subs-agent-'));
   const file=join(dir,'input.json');
@@ -83,9 +123,11 @@ test('真实 stdio 握手、摘要过滤、建议预览及离线禁写',async t=
   await client.connect(new StdioClientTransport({command:process.execPath,
     args:[fileURLToPath(new URL('./server.mjs',import.meta.url))],env:{SUBS_BACKUP:file}}));
   assert.deepEqual((await client.listTools()).tools.map(t=>t.name).sort(),
-    ['list_subscriptions','propose_change','reconcile_receipts','subscription_report']);
+    ['list_subscriptions','list_trash','proposal_status','propose_change','reconcile_receipts','subscription_budget','subscription_inspection','subscription_report']);
   const call=(name,args={})=>client.callTool({name,arguments:args});
+  assert.equal(JSON.parse((await call('subscription_inspection',{receipts:[],period:'monthly'})).content[0].text).checked,0);
   const result=await call('list_subscriptions');
+  assert.ok(JSON.parse((await call('subscription_budget',{rates:{USD:7}})).content[0].text).totals);
   const stats=JSON.parse((await call('subscription_report',{days:90})).content[0].text);
   assert.equal(stats.status.active,1);
   assert.match(stats.source,/离线/);

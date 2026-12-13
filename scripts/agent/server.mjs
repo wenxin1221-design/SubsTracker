@@ -5,6 +5,8 @@ import { z } from 'zod';
 import { validProposal, snapshot, summary } from '../../src/api/agent-model.js';
 import { reconcile } from './reconcile.mjs';
 import { report } from './report.mjs';
+import { budget } from './budget.mjs';
+import { inspection } from './inspection.mjs';
 
 const { SUBS_URL, SUBS_TOKEN, SUBS_BACKUP, CF_ACCESS_CLIENT_ID, CF_ACCESS_CLIENT_SECRET } = process.env;
 const server = new McpServer({ name: 'substracker', version: '1.0.0' });
@@ -37,7 +39,7 @@ async function inventory() {
     }));
   }
   if (backup.format !== 'substracker-backup' || backup.includeSecrets !== false) throw Error();
-  return Promise.all(backup.subscriptions.map(snapshot));
+  return Promise.all(backup.subscriptions.filter(s=>!s.agentTrash).map(snapshot));
 }
 
 function tool(name, description, inputSchema, run, readOnlyHint = true) {
@@ -67,18 +69,50 @@ tool('subscription_report', '统计台账付款、分类、停用、逾期及下
   ...report(await inventory(), options)
 }));
 
-tool('reconcile_receipts', '核对账单，仅分析。多邮箱时每行提供固定邮箱代号 mailboxId。使用台账名称，日期按北京时间，勿传邮件正文或凭据。', {
-  receipts: z.array(z.object({
-    mailboxId: z.string().trim().regex(/^[a-z0-9][a-z0-9_-]{0,63}$/).optional(),
+tool('subscription_budget','标准月费、年费、未来一年逐月续费预算、上个完整月付款同比环比和异常。rates 是每单位外币折合人民币，缺汇率不折算。unusedIds 只使用用户确认的闲置项。',{
+  category:z.string().trim().min(1).max(80).optional(),
+  rates:z.record(z.string().regex(/^[A-Z]{3}$/),z.number().positive().max(1e6)).optional(),
+  unusedIds:z.array(z.string().max(80)).max(500).optional()
+},async options=>({source:SUBS_BACKUP?'离线快照，可能过期':'在线台账',
+  ...budget(await inventory(),options)}));
+
+const mailbox=z.string().trim().regex(/^[a-z0-9][a-z0-9_-]{0,63}$/);
+async function bindings(){
+  if(!process.env.SUBS_MAILBOX_MAP) return [];
+  const raw=JSON.parse(await readFile(process.env.SUBS_MAILBOX_MAP,'utf8'));
+  return z.array(z.object({mailboxId:mailbox,name:z.string().trim().min(1).max(80),
+    id:z.string().min(1).max(80)}).strict()).parse(raw);
+}
+const receiptBatch=z.array(z.object({
+    mailboxId: mailbox.optional(),
     sourceId: z.string().min(1).max(120), name: z.string().trim().min(1).max(80),
     event: z.enum(['paid','cancelled','refund','expired','upcoming']),
     date: z.iso.date(), amount: z.number().nonnegative().optional(),
     currency: z.string().regex(/^[A-Z]{3}$/).optional()
-  }).strict()).min(1).max(100)
-}, async ({ receipts }) => reconcile(await inventory(), receipts));
+  }).strict()).max(100);
+tool('reconcile_receipts', '核对账单，仅分析。多邮箱时每行提供固定邮箱代号 mailboxId。使用台账名称，日期按北京时间，勿传邮件正文或凭据。', {
+  receipts: receiptBatch.min(1)
+}, async ({ receipts }) => reconcile(await inventory(), receipts, await bindings()));
 
-tool('propose_change', '预览单条建议。仅在线且 submit=true 才送后台人工审批。renew 登记一期，deactivate 仅停用台账。', {
-  action: z.enum(['notes','renew','deactivate','create']), reason: z.string().max(180),
+tool('subscription_inspection','生成日、周、月巡检结果。由外部邮件连接器提供结构化账单，空数组仅查台账。remember=true 仅在本地记录来源和内容摘要，不改台账。',{
+  period:z.enum(['daily','weekly','monthly']).default('daily'),receipts:receiptBatch,
+  remember:z.boolean().default(false)
+},async ({period,receipts,remember})=>({
+  source:SUBS_BACKUP?'离线快照，可能过期':'在线台账',
+  ...await inspection(await inventory(),receipts,{period,remember,bindings:await bindings(),
+    directory:process.env.SUBS_RECEIPT_DIR})
+}),false);
+
+tool('proposal_status','按建议编号查审批状态。verified 为真才确认台账仍匹配写入结果。',{
+  id:z.string().regex(/^[a-f0-9]{64}$/)
+}, async ({id})=>SUBS_BACKUP ? {error:'快照不含审批状态'} : request('status/'+id));
+
+tool('list_trash','查询回收站摘要及恢复期限，不返回支付记录和备注。',{},
+  async ()=>SUBS_BACKUP ? {error:'请使用在线台账'} : request('trash'));
+
+tool('propose_change', '预览单条建议，在线且 submit=true 才送审。edit 修改当前价格、分类、到期日或开关，不改历史付款。trash 移入回收站，restore 按回收站版本恢复。', {
+  action: z.enum(['notes','renew','deactivate','create','edit','trash','restore']), reason: z.string().max(180),
+  category:z.string().optional(),isActive:z.boolean().optional(),
   id: z.string().optional(), revision: z.string().optional(), notes: z.string().optional(),
   name: z.string().optional(), amount: z.number().optional(), currency: z.string().optional(),
   paymentDate: z.iso.date().optional(), startDate: z.iso.date().optional(),

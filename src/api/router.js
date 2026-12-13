@@ -16,7 +16,7 @@ async function handleApiRequest(request, env) {
 
   // Never fall back to the administrator session for a machine request.
   const authorization = request.headers.get('Authorization');
-  if (authorization !== null && (path.startsWith('/agent/v1/') || /^Bearer\s+st_agent_/i.test(authorization))) {
+  if (authorization !== null && (path.startsWith('/agent/v1/') || /^Bearer\s+st_(agent|review)_/i.test(authorization))) {
     return handleAgentBearer(request, env, path);
   }
 

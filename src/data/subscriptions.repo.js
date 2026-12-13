@@ -65,12 +65,13 @@ async function writeIds(env, ids) {
  * @param {string} id
  * @returns {Promise<Object|null>}
  */
-export async function getById(env, id) {
+export async function getById(env, id, includeTrash = false) {
   if (!id) return null;
   const raw = await env.SUBSCRIPTIONS_KV.get(KEY_PREFIX + id);
   if (!raw) return null;
   try {
-    return JSON.parse(raw);
+    const sub = JSON.parse(raw);
+    return !includeTrash && sub?.agentTrash ? null : sub;
   } catch (err) {
     console.error('[sub-repo] 反序列化失败:', id, err);
     return null;
@@ -86,10 +87,10 @@ export async function getById(env, id) {
  * @param {{ SUBSCRIPTIONS_KV: KVNamespace }} env
  * @returns {Promise<Object[]>}
  */
-export async function listAll(env) {
+export async function listAll(env, includeTrash = false) {
   const ids = await listIds(env);
   if (ids.length === 0) return [];
-  const items = await Promise.all(ids.map((id) => getById(env, id)));
+  const items = await Promise.all(ids.map((id) => getById(env, id, includeTrash)));
   // @ts-ignore — 过滤 null
   return items.filter((it) => it != null);
 }
@@ -154,6 +155,7 @@ export async function saveMany(env, subs) {
 export async function deleteById(env, id) {
   if (!id) return false;
   const before = await env.SUBSCRIPTIONS_KV.get(KEY_PREFIX + id);
+  if (before && JSON.parse(before)?.agentTrash) return false;
   if (!before) {
     // 索引里可能仍有残留，顺手清掉
     const ids = await listIds(env);

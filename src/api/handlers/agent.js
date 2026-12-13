@@ -21,11 +21,13 @@ async function inspect(env, p) {
   if (p.action === 'create') {
     if (midnight(p.startDate) > today || midnight(p.expiryDate) < today) return null;
     const norm = s => s.normalize('NFKC').trim().toLowerCase();
-    if ((await repo.listAll(env)).some(s => norm(s.name) === norm(p.name))) return null;
+    if ((await repo.listAll(env, true)).some(s => norm(s.name) === norm(p.name))) return null;
     return { name: p.name };
   }
-  const s = await repo.getById(env, p.id);
+  const s = await repo.getById(env, p.id, p.action === 'restore');
   if (!s || s.id !== p.id || await digest(s) !== p.revision) return null;
+  if (p.action === 'restore' && !(Date.parse(s.agentTrash?.until) > Date.now())) return null;
+  if (p.action === 'edit' && p.expiryDate && s.useLunar) return null;
   if (p.action === 'deactivate' && !s.isActive) return null;
   if (p.action === 'renew') {
     const paid = midnight(p.paymentDate);
@@ -50,8 +52,31 @@ async function apply(env, p, current) {
     if (!result.success) throw Error();
     return result.subscription;
   }
-  const patch = p.action === 'notes' ? { notes: p.notes } : { isActive: false };
-  return repo.save(env, { ...current, ...patch, updatedAt: new Date().toISOString() });
+  const updated = {...current,updatedAt:new Date().toISOString()};
+  switch (p.action) {
+    case 'notes': updated.notes = p.notes; break;
+    case 'deactivate': updated.isActive = false; break;
+    case 'edit':
+      for (const key of ['category','amount','autoRenew','isActive']) {
+        if (Object.hasOwn(p,key)) updated[key] = p[key];
+      }
+      if (p.expiryDate) {
+        const zone = (await getConfig(env)).TIMEZONE || 'Asia/Shanghai';
+        updated.expiryDate = parseDateInputInTimezone(p.expiryDate, zone).toISOString();
+      }
+      break;
+    case 'trash':
+      updated.agentTrash = { wasActive:current.isActive === true, at:updated.updatedAt,
+        until:new Date(Date.now()+30*86400000).toISOString() };
+      updated.isActive = false;
+      break;
+    case 'restore':
+      updated.isActive = current.agentTrash.wasActive === true;
+      delete updated.agentTrash;
+      break;
+    default: throw Error();
+  }
+  return repo.save(env, updated);
 }
 
 async function submit(env, p) {
@@ -63,22 +88,40 @@ async function submit(env, p) {
   const current = await inspect(env, p);
   if (!current) return fail('订阅已变化、日期冲突或重复，请重新核对', 409);
   const before = p.action === 'notes' ? current.notes : p.action === 'deactivate' ?
-    current.isActive : current.expiryDate;
+    current.isActive : p.action === 'edit' ? Object.fromEntries(
+      ['category','amount','expiryDate','autoRenew','isActive'].filter(k=>Object.hasOwn(p,k)).map(k=>[k,current[k]??null])
+    ) : p.action === 'restore' ? current.agentTrash : p.action === 'trash' ?
+      {isActive:current.isActive,expiryDate:current.expiryDate} : current.expiryDate;
   const item = { id, name: current.name, before, proposal: p, created: new Date().toISOString() };
   await kv.put(pending + id, JSON.stringify(item), ttl);
   return reply({ id }, 201);
 }
 
-async function decide(env, id, decision) {
+async function decide(env, id, decision, actor, nonce) {
   const kv = env.SUBSCRIPTIONS_KV;
   const item = await kv.get(pending + id, 'json');
   if (!item || await kv.get(audit + id)) return fail('已处理或已过期', 409);
   const p = item.proposal;
   if (!validProposal(p)) return fail('建议无效');
+  const requiresTicket = actor === 'review' || ['trash','restore','edit'].includes(p.action);
+  if (requiresTicket && !env.REVIEW_GATE) return fail('独立审批尚未配置', 503);
+  if (decision === 'preview' && !env.REVIEW_GATE) return reply({item});
   const approve = decision === 'approve';
   const current = approve && await inspect(env, p);
   if (approve && !current) return fail('数据已变化或存在重复付款，请驳回并重新核对', 409);
-  const record = { id, name: item.name, action: p.action, at: new Date().toISOString(),
+  if (env.REVIEW_GATE) {
+    const gate = env.REVIEW_GATE.get(env.REVIEW_GATE.idFromName(id));
+    const answer = await gate.fetch('https://review.internal/', {
+      method:'POST', body:JSON.stringify({operation:decision, actor, nonce, fingerprint:await digest(item),
+        trash:p.action === 'trash'})
+    });
+    if (!answer.ok) return fail('已处理或授权失效，请核查结果',409);
+    const ticket = await answer.json();
+    if (decision === 'preview') return reply({item,...ticket});
+    if (ticket.second) return reply(ticket,202);
+    if (!ticket.accepted) return fail('未授权',403);
+  }
+  const record = { id, actor, name: item.name, action: p.action, at: new Date().toISOString(),
     status: approve ? '待核查' : '已驳回', subId: p.id };
   // Store intent before mutation. Never auto-retry an uncertain write.
   await kv.put(audit + id, JSON.stringify(record), logTTL);
@@ -105,10 +148,28 @@ async function page(kv, prefix, cursor) {
 }
 
 // Caller must verify identity. Machine requests never get review access.
-export async function agentRequest(request, env, path, admin = false) {
+export async function agentRequest(request, env, path, admin = false, reviewer = false) {
   try {
     const url = new URL(request.url);
     if (request.method === 'GET') {
+      if (path === '/trash') {
+        const rows = (await repo.listAll(env,true)).filter(s=>s.agentTrash);
+        return reply({items:await Promise.all(rows.map(async s=>({
+          id:s.id,name:s.name,revision:await digest(s),until:s.agentTrash.until,
+          wasActive:s.agentTrash.wasActive,restorable:Date.parse(s.agentTrash.until)>Date.now()
+        })))});
+      }
+      const status = /^\/status\/([a-f0-9]{64})$/.exec(path);
+      if (status) {
+        const id=status[1], kv=env.SUBSCRIPTIONS_KV;
+        const done=await kv.get('agent:done:'+id,'json');
+        if (done) {
+          const current=await repo.getById(env,done.subId,true);
+          return reply({id,status:done.status,subId:done.subId,verified:!!current && await digest(current)===done.after});
+        }
+        const record=await kv.get(audit+id,'json');
+        return reply({id,status:record?.status || (await kv.get(pending+id)?'待审核':'未找到或已过期')});
+      }
       if (path === '/subscriptions') {
         const items = await Promise.all((await repo.listAll(env)).map(snapshot));
         return reply({ items });
@@ -121,8 +182,9 @@ export async function agentRequest(request, env, path, admin = false) {
     if (admin && (request.headers.get('Origin') !== url.origin ||
       request.headers.get('X-Subs-Review') !== '1')) return fail('请在后台操作', 403);
     if (request.headers.get('Content-Type')?.split(';')[0] !== 'application/json') return fail('仅支持 JSON', 415);
-    const match = /^\/proposals\/([a-f0-9]{64})\/(approve|reject)$/.exec(path);
-    if (admin && match) return await decide(env, match[1], match[2]);
+    const match = /^\/proposals\/([a-f0-9]{64})\/(preview|approve|reject)$/.exec(path);
+    if ((admin || reviewer) && match) return await decide(env, match[1], match[2],
+      reviewer?'review':'admin',request.headers.get('X-Review-Nonce'));
     if (path !== '/proposals') return fail('不支持该操作', 403);
     if (!request.body) return fail('缺少建议');
     const data = new Uint8Array(4096);

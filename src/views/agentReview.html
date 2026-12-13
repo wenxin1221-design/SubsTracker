@@ -20,16 +20,16 @@ pre{white-space:pre-wrap;font:inherit;background:#f5f7fb;padding:12px;border-rad
 <details><summary>导入单条建议</summary>
 <textarea rows="5" aria-label="建议 JSON" placeholder="粘贴 propose_change 返回的 JSON"></textarea>
 <button id="add">加入待审</button></details>
-<nav><button id="queue">待审核</button><button id="logs">操作记录 · 90 天</button><button id="refresh">刷新</button></nav>
+<nav><button id="queue">待审核</button><button id="trash">回收站</button><button id="logs">操作记录 · 90 天</button><button id="refresh">刷新</button></nav>
 <p role="status" id="status"></p><section></section><button id="more" hidden>加载更多</button>
 <script>
 const $ = s => document.querySelector(s);
-const labels = {notes:'替换备注',deactivate:'停用台账提醒',renew:'登记一期续费',create:'新增订阅'};
-const fields = {amount:'金额',currency:'币种',periodUnit:'周期',startDate:'开始',expiryDate:'到期',autoRenew:'自动续费',paymentDate:'付款日期',notes:'新备注',id:'订阅编号'};
+const labels = {edit:'修改台账',trash:'移入回收站',restore:'恢复订阅',notes:'替换备注',deactivate:'停用台账提醒',renew:'登记一期续费',create:'新增订阅'};
+const fields = {isActive:'启用',category:'分类',amount:'金额',currency:'币种',periodUnit:'周期',startDate:'开始',expiryDate:'到期',autoRenew:'自动续费',paymentDate:'付款日期',notes:'新备注',id:'订阅编号'};
 let path = 'proposals', cursor, busy = false;
-async function api(target, data) {
+async function api(target, data, nonce) {
   const res = await fetch('/api/agent/v1/'+target, data ? {method:'POST',
-    headers:{'Content-Type':'application/json','X-Subs-Review':'1'},body:JSON.stringify(data)} : {});
+    headers:{'Content-Type':'application/json','X-Subs-Review':'1',...(nonce?{'X-Review-Nonce':nonce}:{})},body:JSON.stringify(data)} : {});
   if (!res.headers.get('Content-Type')?.includes('application/json')) throw Error('登录可能已过期，请重新登录后核对结果');
   const value = await res.json();
   if (!res.ok) throw Error(value.message || '请求失败');
@@ -52,23 +52,40 @@ function add(parent, tag, text) {
 }
 function card(item) {
   const p=item.proposal, box=add($('section'),'article','');
+  if(path==='trash'){
+    add(box,'h2',item.name);
+    add(box,'p','恢复截止时间　'+new Date(item.until).toLocaleString()+' · 原状态'+(item.wasActive?'启用':'停用'));
+    if(!item.restorable){add(box,'small','已过恢复期，仍保留归档');return;}
+    add(box,'button','申请恢复').onclick=()=>run(async()=>{
+      await api('proposals',{action:'restore',id:item.id,revision:item.revision,reason:'管理员申请恢复'});
+      await load('proposals');
+    });
+    return;
+  }
   add(box,'h2',item.name+' · '+labels[p?.action || item.action]);
   add(box,'small',new Date(item.created || item.at).toLocaleString()+' · '+item.id.slice(0,10));
   if (!p) { add(box,'p',item.status+' · '+(item.subId || '新增')); return; }
   add(box,'p','建议理由　'+p.reason);
   const rows=[];
-  if (p.action!=='create') rows.push('原值　'+(item.before ?? '空'));
+  if (p.action!=='create') rows.push('原值　'+(typeof item.before==='object'?JSON.stringify(item.before):item.before ?? '空'));
   for(const [key,label] of Object.entries(fields)) if(key in p)
     rows.push(label+'　'+(key==='periodUnit'?(p[key]==='month'?'每月':'每年'):
-      key==='autoRenew'?(p[key]?'是':'否'):p[key]));
+      typeof p[key]==='boolean'?(p[key]?'是':'否'):p[key]));
   add(box,'pre',rows.join('\n'));
   const footer=add(box,'footer','');
   for(const [action,title] of [['reject','驳回'],['approve','确认写入']]){
     const button=add(footer,'button',title);
     if(action==='approve') button.className='primary';
     button.onclick=()=>run(async()=>{
+      const base='proposals/'+item.id+'/';
+      const check=await api(base+'preview',{});
+      if(JSON.stringify(check.item)!==JSON.stringify(item)) throw Error('建议已变化');
       if(!confirm(title+'「'+item.name+'」的'+labels[p.action]+'建议？')) return;
-      const result=await api('proposals/'+item.id+'/'+action,{});
+      let result=await api(base+action,{},check.nonce);
+      if(result.second){
+        if(!confirm('再次确认移入回收站？提醒会停止，30 天内可恢复。')) return;
+        result=await api(base+action,{},result.nonce);
+      }
       box.remove();
       $('#status').textContent=result.status+' · '+item.name;
     });
@@ -78,10 +95,11 @@ async function load(target,more=false) {
   const data=await api(target+(more?'?cursor='+encodeURIComponent(cursor):''));
   path=target; cursor=data.cursor;
   $('#queue').setAttribute('aria-pressed',path==='proposals');
+  $('#trash').setAttribute('aria-pressed',path==='trash');
   $('#logs').setAttribute('aria-pressed',path==='audit');
   if(!more) $('section').replaceChildren();
   data.items.forEach(card);
-  if(!$('section').childElementCount) add($('section'),'article',path==='audit'?'暂无操作记录':'暂无待审建议');
+  if(!$('section').childElementCount) add($('section'),'article',path==='audit'?'暂无操作记录':path==='trash'?'回收站为空':'暂无待审建议');
   $('#more').hidden=!cursor;
 }
 $('#add').onclick=()=>run(async()=>{
@@ -98,6 +116,7 @@ $('#export').onclick=()=>run(async()=>{
   link.download='subs-summary.json';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),10000);
 });
 $('#queue').onclick=()=>run(()=>load('proposals'));
+$('#trash').onclick=()=>run(()=>load('trash'));
 $('#logs').onclick=()=>run(()=>load('audit'));
 $('#refresh').onclick=()=>run(()=>load(path));
 $('#more').onclick=()=>run(()=>load(path,true));

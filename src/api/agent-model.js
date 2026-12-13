@@ -3,7 +3,7 @@ export function summary(s) {
   const { id, name, category, currency, amount, periodUnit, periodValue,
     expiryDate, autoRenew, isActive } = s;
   return { id, name, category, currency, amount, periodUnit, periodValue,
-    expiryDate, autoRenew, isActive, payments: (s.paymentHistory || [])
+    expiryDate, autoRenew, isActive, endOfMonth:s.endOfMonth, useLunar:s.useLunar, payments: (s.paymentHistory || [])
       .map(({ date, amount, currency, type }) => ({ date, amount, currency, type })) };
 }
 
@@ -38,6 +38,16 @@ export function validProposal(p) {
   if (!text(p.id, 80) || typeof p.revision !== 'string' || !/^[a-f0-9]{64}$/.test(p.revision)) return false;
   const target = [...common, 'id', 'revision'];
   switch (p.action) {
+    case 'edit': {
+      const checks = {
+        amount: price, category: x => text(x, 60), expiryDate: date,
+        autoRenew: x => typeof x === 'boolean', isActive: x => typeof x === 'boolean'
+      };
+      const fields = Object.keys(p).filter(k => !target.includes(k));
+      return fields.length > 0 && fields.every(k => Object.hasOwn(checks,k) && checks[k](p[k]));
+    }
+    case 'trash':
+    case 'restore': return exact(p, target);
     case 'notes': return exact(p, [...target, 'notes']) && text(p.notes, 400);
     case 'deactivate': return exact(p, target);
     case 'renew': return exact(p, [...target, 'paymentDate', 'amount', 'currency']) &&

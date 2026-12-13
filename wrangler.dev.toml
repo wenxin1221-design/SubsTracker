@@ -6,9 +6,17 @@
 #   - 内联了一个 KV 命名空间假 ID，让 miniflare 模拟 KV 时不再报"未绑定"
 #   - 不动主 wrangler.toml，避免与 npm run setup 自动写入的 KV 块冲突
 name = "subscription-manager-dev"
-main = "src/index.js"
+main = "src/dev.js"
 compatibility_date = "2024-09-23"
 compatibility_flags = ["nodejs_compat"]
+
+[[durable_objects.bindings]]
+name = "REVIEW_GATE"
+class_name = "ReviewGate"
+
+[[migrations]]
+tag = "local-review-v1"
+new_sqlite_classes = ["ReviewGate"]
 
 # 本地用的占位 KV，miniflare 会自动用 .wrangler/state 下的本地 KV 文件
 [[kv_namespaces]]
